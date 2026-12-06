@@ -180,6 +180,9 @@ class CoverLetterGenerator:
             contact_parts.append(link(applicant.LINKEDIN_URL, applicant.LINKEDIN_LABEL))
         if applicant.GITHUB_URL:
             contact_parts.append(link(applicant.GITHUB_URL, applicant.GITHUB_LABEL))
+        portfolio = getattr(applicant, "PORTFOLIO_URL", "")
+        if portfolio and portfolio != applicant.GITHUB_URL:
+            contact_parts.append(link(portfolio, applicant.PORTFOLIO_LABEL))
         if applicant.LOCATION:
             contact_parts.append(escape(applicant.LOCATION))
         story.append(Paragraph("&#160;&#160;|&#160;&#160;".join(contact_parts), styles["contact"]))
