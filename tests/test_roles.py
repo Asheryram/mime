@@ -339,3 +339,15 @@ class DashboardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PortfolioLinkTests(InTempDir):
+    def test_signature_and_letterhead_include_portfolio(self):
+        applicant, op, _ = self.reload_pipeline()
+        sig = applicant.signature_block()
+        self.assertIn("Portfolio: https://yramz.site", sig)
+        self.assertIn("GitHub: https://github.com/Asheryram", sig)
+        import cover_letter_generator, importlib
+        importlib.reload(cover_letter_generator)
+        import inspect
+        self.assertIn("PORTFOLIO_URL", inspect.getsource(cover_letter_generator))

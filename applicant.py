@@ -46,6 +46,9 @@ LINKEDIN_URL = "https://www.linkedin.com/in/asher-tetteh-abotsi"
 LINKEDIN_LABEL = "linkedin.com/in/asher-tetteh-abotsi"
 GITHUB_URL = "https://github.com/Asheryram"
 GITHUB_LABEL = "github.com/Asheryram"
+# A personal site, shown next to GitHub in the signature and letterhead.
+PORTFOLIO_URL = "https://yramz.site"
+PORTFOLIO_LABEL = "yramz.site"
 
 # Prefix for generated cover letter filenames (no spaces).
 FILE_SLUG = "Asher_Yram_Tetteh-Abotsi"
@@ -67,6 +70,8 @@ if TENANT_MODE:
     # "Portfolio" in the profile: GitHub, Behance, a personal site...
     GITHUB_URL = (_profile.get("portfolio") or "").strip()
     GITHUB_LABEL = _label(GITHUB_URL)
+    PORTFOLIO_URL = (_profile.get("website") or "").strip()
+    PORTFOLIO_LABEL = _label(PORTFOLIO_URL)
     FILE_SLUG = re.sub(r"[^A-Za-z0-9-]+", "_", FULL_NAME).strip("_") or "Applicant"
     DEFAULT_COMPANY_LOCATION = LOCATION or ""
     # Phone and email arrive in the environment from tenants.py, like the owner's.
@@ -241,6 +246,7 @@ def signature_block():
         + (f"Phone: {PHONE}\n" if PHONE else "")
         + (f"LinkedIn: {LINKEDIN_URL}\n" if LINKEDIN_URL else "")
         + (f"{'GitHub' if 'github.com' in GITHUB_URL else 'Portfolio'}: {GITHUB_URL}\n" if GITHUB_URL else "")
+        + (f"Portfolio: {PORTFOLIO_URL}\n" if PORTFOLIO_URL and PORTFOLIO_URL != GITHUB_URL else "")
     )
 
 

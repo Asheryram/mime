@@ -1913,6 +1913,7 @@ PROFILE_FIELDS = [
     ("location", "Your location", False, "e.g. Accra, Ghana. Shown in your signature; also the default for companies found."),
     ("linkedin", "LinkedIn URL", False, ""),
     ("portfolio", "GitHub, Behance or portfolio URL", False, ""),
+    ("website", "Personal website (optional)", False, ""),
 ]
 SECRET_LABELS = {
     "gmail_app_password": ("Gmail app password", "Lets the pipeline send your applications and read replies from your Gmail."),
@@ -2022,7 +2023,7 @@ def profile():
                 errors.append(f"{label} is required.")
             if field == "email" and value and not EMAIL_RE.match(value):
                 errors.append("Enter a valid email address.")
-            if field in ("linkedin", "portfolio") and value and not URL_RE.match(value):
+            if field in ("linkedin", "portfolio", "website") and value and not URL_RE.match(value):
                 errors.append(f"{label} must start with https://")
             new[field] = value
         changes = {}
