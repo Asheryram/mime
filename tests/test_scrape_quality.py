@@ -314,7 +314,7 @@ class DashboardUrlTests(unittest.TestCase):
     def test_review_email_links_point_at_the_live_dashboard(self):
         with open(os.path.join(ROOT, ".github", "workflows", "scrape-pipeline.yml")) as f:
             wf = f.read()
-        self.assertIn("'https://sage-apply.vercel.app'", wf)
+        self.assertIn("'https://outbound.yramz.site'", wf)
         self.assertNotIn("webapp-green-nine-47", wf)
 
 
