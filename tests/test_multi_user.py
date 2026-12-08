@@ -434,7 +434,7 @@ class FriendModeTests(InTempDir):
         # No email found and an odd company name: the friend is told, at their
         # own address, with Fix links into the dashboard, and the How it works link.
         self.write_friend()
-        env = {"SENDER_EMAIL": FRIEND, "APPLICANT_EMAIL": FRIEND, "DASHBOARD_URL": "https://sage-apply.vercel.app"}
+        env = {"SENDER_EMAIL": FRIEND, "APPLICANT_EMAIL": FRIEND, "DASHBOARD_URL": "https://outbound.yramz.site"}
         with mock.patch.dict(os.environ, env):
             applicant, op, _ = self.reload_pipeline()
             import smtp_client
@@ -453,8 +453,8 @@ class FriendModeTests(InTempDir):
         html = msg.get_body(("html",)).get_content()
         self.assertIn("Lagos Co", html)
         self.assertIn("Home | Welcome", html)
-        self.assertIn("https://sage-apply.vercel.app/attention", html)
-        self.assertIn("https://sage-apply.vercel.app/guide", html)
+        self.assertIn("https://outbound.yramz.site/attention", html)
+        self.assertIn("https://outbound.yramz.site/guide", html)
 
     def test_a_friend_send_carries_nothing_of_the_owner(self):
         self.write_friend()

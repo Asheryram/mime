@@ -88,7 +88,7 @@ The company stays one row; its referral is recorded on it and marked as their re
 
 ### The review email
 
-After a scrape, companies that need you arrive in one email, grouped by what each needs (choose a role, find an email, confirm the name), with the evidence and a **Fix** button that opens that company in Needs you. The links use `https://sage-apply.vercel.app`; if you fork this, set a `DASHBOARD_URL` repo Variable to your own dashboard's address.
+After a scrape, companies that need you arrive in one email, grouped by what each needs (choose a role, find an email, confirm the name), with the evidence and a **Fix** button that opens that company in Needs you. The links use `https://outbound.yramz.site`; if you fork this, set a `DASHBOARD_URL` repo Variable to your own dashboard's address.
 
 ### How companies get their role
 

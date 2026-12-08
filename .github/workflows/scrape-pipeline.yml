@@ -37,7 +37,7 @@ jobs:
       APPLICANT_EMAIL: ${{ secrets.APPLICANT_EMAIL }}
       # Your dashboard's address, for the "Fix" links in the review email. A
       # DASHBOARD_URL repo Variable overrides it (e.g. for a fork).
-      DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://sage-apply.vercel.app' }}
+      DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://outbound.yramz.site' }}
     steps:
       - name: Check out pipeline code
         uses: actions/checkout@v4
