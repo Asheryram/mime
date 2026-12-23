@@ -146,7 +146,8 @@ def run_followups(limit=FOLLOWUP_DAILY_LIMIT, dry_run=False):
     # sitting unseen, and chasing that person would look careless.
     from outreach_pipeline import INBOX_CHECK_FAILED_FILE
     if os.path.exists(INBOX_CHECK_FAILED_FILE) and not dry_run:
-        reason = open(INBOX_CHECK_FAILED_FILE).read().strip()
+        with open(INBOX_CHECK_FAILED_FILE) as f:
+            reason = f.read().strip()
         print(f"Skipping follow-ups: the inbox couldn't be checked for replies ({reason}).")
         return
 

@@ -424,7 +424,9 @@ class FriendModeTests(InTempDir):
 
     def test_letter_ticked_but_unwritten_is_held_not_sent_with_owner_letters(self):
         self.write_friend(letter=False)
-        t = json.load(open("tracks.json")); t["frontend"]["attach_letter"] = True
+        with open("tracks.json") as f:
+            t = json.load(f)
+        t["frontend"]["attach_letter"] = True
         write_file("tracks.json", json.dumps(t).encode())
         applicant, _, _ = self.reload_pipeline()
         self.assertIn("has none written", applicant.track_hold_reason("frontend"))
@@ -447,7 +449,8 @@ class FriendModeTests(InTempDir):
         # Give the friend roles named like the owner's ("software", "devops"),
         # so the owner's tagged searches would otherwise parse as theirs.
         self.write_friend()
-        t = json.load(open("tracks.json"))
+        with open("tracks.json") as f:
+            t = json.load(f)
         t["software"] = dict(t["frontend"]); t["devops"] = dict(t["frontend"])
         write_file("tracks.json", json.dumps(t).encode())
         _, op, _ = self.reload_pipeline()
@@ -526,13 +529,14 @@ class RunnerTests(unittest.TestCase):
     def make(self, tid, secrets, profile=None, tracks=True):
         d = os.path.join(self.state, "tenants", tid)
         os.makedirs(d)
-        json.dump(profile or {"full_name": "Ama", "email": FRIEND, "phone": "+234 1"}, open(os.path.join(d, "profile.json"), "w"))
+        write_file(os.path.join(d, "profile.json"), json.dumps(
+            profile or {"full_name": "Ama", "email": FRIEND, "phone": "+234 1"}).encode())
         if tracks:
-            json.dump({"frontend": {"cv_path": "cv_frontend.pdf"}}, open(os.path.join(d, "tracks.json"), "w"))
-            open(os.path.join(d, "cv_frontend.pdf"), "wb").write(b"%PDF-ama")
-        open(os.path.join(d, "outreach_queue.csv"), "w").write("company_name\nOld\n")
+            write_file(os.path.join(d, "tracks.json"), json.dumps({"frontend": {"cv_path": "cv_frontend.pdf"}}).encode())
+            write_file(os.path.join(d, "cv_frontend.pdf"), b"%PDF-ama")
+        write_file(os.path.join(d, "outreach_queue.csv"), b"company_name\nOld\n")
         if secrets is not None:
-            open(os.path.join(d, "secrets.enc"), "wb").write(Fernet(KEY.encode()).encrypt(json.dumps(secrets).encode()))
+            write_file(os.path.join(d, "secrets.enc"), Fernet(KEY.encode()).encrypt(json.dumps(secrets).encode()))
         return d
 
     def run_with_fake(self, tid, kind):
@@ -571,7 +575,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(calls[0]["files"], sorted(["profile.json", "tracks.json", "outreach_queue.csv",
                                                     "cv_frontend.pdf"]))
         self.assertNotIn("secrets.enc", calls[0]["files"])
-        self.assertIn("New", open(os.path.join(d, "outreach_queue.csv")).read())
+        with open(os.path.join(d, "outreach_queue.csv")) as f:
+            self.assertIn("New", f.read())
         self.assertFalse(os.path.exists(os.path.join(d, "stray.txt")))
         self.assertFalse(os.path.exists(calls[0]["cwd"]), "temporary folder cleaned up")
 
@@ -583,7 +588,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_unreadable_keys_skip_that_user_only(self):
         self.make("bad-keys-1", None)
-        open(os.path.join(self.state, "tenants", "bad-keys-1", "secrets.enc"), "wb").write(b"garbage")
+        write_file(os.path.join(self.state, "tenants", "bad-keys-1", "secrets.enc"), b"garbage")
         self.assertEqual(self.run_with_fake("bad-keys-1", "send")[0], "skipped (keys unreadable)")
 
     def test_only_flag_and_bad_ids(self):

@@ -29,7 +29,7 @@ Flags are only ever set, never cleared: a mark you made by hand always wins.
 import email
 import imaplib
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
@@ -233,8 +233,10 @@ def check_inbox(queue, user, password, **kw):
     if not rows:
         return [], []
     sent_dates = [d for d in (_sent_at(r) for r in rows) if d]
-    since = max(min(sent_dates) if sent_dates else datetime.utcnow(),
-                datetime.utcnow() - timedelta(days=LOOKBACK_DAYS)) - timedelta(days=1)
+    # Naive UTC, like the sent dates it's compared with (utcnow() is deprecated).
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    since = max(min(sent_dates) if sent_dates else now,
+                now - timedelta(days=LOOKBACK_DAYS)) - timedelta(days=1)
     messages = fetch_messages(user, password, since, **kw)
     replied, bounced = [], []
     for i, (kind, note) in classify(messages, rows, user).items():

@@ -148,8 +148,10 @@ def run_tenant(state_dir, tid, kind, log=print):
         say("skipped: no roles set up yet.")
         return "skipped (no roles)"
     try:
-        blob = open(os.path.join(folder, "secrets.enc"), "rb").read() if os.path.exists(
-            os.path.join(folder, "secrets.enc")) else b""
+        blob = b""
+        if os.path.exists(os.path.join(folder, "secrets.enc")):
+            with open(os.path.join(folder, "secrets.enc"), "rb") as f:
+                blob = f.read()
         secrets = secretbox.decrypt(blob)
     except secretbox.SecretsUnavailable as e:
         say(f"skipped: can't read their keys ({e}).")

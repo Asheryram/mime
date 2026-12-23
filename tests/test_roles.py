@@ -37,6 +37,11 @@ class InTempDir(unittest.TestCase):
     def tearDown(self):
         os.chdir(self._cwd)
         shutil.rmtree(self.dir)
+        # Leave the pipeline modules as a fresh import would: a test that
+        # loaded its own tracks.json or profile.json must not leak them into
+        # whichever test runs next.
+        if "applicant" in sys.modules:
+            self.reload_pipeline()
 
     def reload_pipeline(self):
         """applicant reads tracks.json at import, so reload after changing files."""

@@ -24,7 +24,14 @@ def attachments(msg):
     return {p.get_filename(): p.get_payload(decode=True) for p in msg.iter_attachments()}
 
 
-class PreviewParityTests(unittest.TestCase):
+class PreviewParityTests(InTempDir):
+    """Checks the built-in roles, so reload them: an earlier test may have left
+    applicant loaded with its own tracks.json (a friend's, a third role...)."""
+
+    def setUp(self):
+        super().setUp()
+        self.reload_pipeline()
+
     def test_dashboard_preview_matches_what_is_sent(self):
         import applicant, app as webapp
         for key in applicant.TRACKS:

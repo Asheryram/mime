@@ -626,7 +626,8 @@ def run_check_inbox():
     user, password = config.get("SENDER_EMAIL"), config.get("GMAIL_APP_PASSWORD")
     if not user or not password:
         print("[Inbox] SENDER_EMAIL or GMAIL_APP_PASSWORD missing; skipping the inbox check.")
-        open(INBOX_CHECK_FAILED_FILE, "w").write("missing credentials\n")
+        with open(INBOX_CHECK_FAILED_FILE, "w") as f:
+            f.write("missing credentials\n")
         return
     queue = load_queue()
     try:
@@ -634,7 +635,8 @@ def run_check_inbox():
     except Exception as e:  # login, network, IMAP errors: never fail the whole run
         print(f"[Inbox] Couldn't check the inbox ({type(e).__name__}: {e}). "
               f"New applications still go out; follow-ups are skipped this run.")
-        open(INBOX_CHECK_FAILED_FILE, "w").write(f"{type(e).__name__}: {e}\n")
+        with open(INBOX_CHECK_FAILED_FILE, "w") as f:
+            f.write(f"{type(e).__name__}: {e}\n")
         return
     if os.path.exists(INBOX_CHECK_FAILED_FILE):
         os.remove(INBOX_CHECK_FAILED_FILE)
