@@ -160,6 +160,38 @@ class SendTests(InTempDir):
         status = {r["company_name"]: r["status"] for r in op.load_queue()}
         self.assertEqual(status, {"Soft Co": "Approved", "Dev Co": "Sent", "Sys Co": "Sent"})
 
+    def test_cv_only_role_sends_just_the_cv(self):
+        applicant, _, _ = self.reload_pipeline()
+        tracks = json.loads(json.dumps(applicant.TRACKS))
+        tracks["software"]["attach_letter"] = False
+        with open("tracks.json", "w") as f:
+            json.dump(tracks, f)
+        applicant, op, _ = self.reload_pipeline()
+        import smtp_client
+        fake = FakeSMTP(); fake.install(smtp_client)
+        op.time.sleep = lambda s: None
+        write_file(applicant.cv_path_for("software"), b"%PDF-software")
+        write_file(applicant.cv_path_for("devops"), b"%PDF-devops")
+        write_queue(op, [
+            {"company_name": "Soft Co", "email": "a@soft.co", "status": "Approved", "track": "software",
+             "recipient_name": "Team"},
+            {"company_name": "Ops Co", "email": "b@ops.co", "status": "Approved", "track": "devops",
+             "recipient_name": "Team"},
+        ])
+        op.run_generate_letters()
+        self.assertFalse(os.path.exists(op.letter_path("Soft Co")), "no letter built for a CV-only role")
+        op.run_send_emails()
+        sent = {to: msg for to, msg in fake.sent}
+        soft = sent["a@soft.co"]
+        self.assertEqual([p.get_filename() for p in soft.iter_attachments()], [applicant.CV_ATTACHMENT_NAME])
+        body = soft.get_body(preferencelist=("plain",)).get_content()
+        self.assertIn("I have attached my CV.", body)
+        self.assertNotIn("cover letter", body)
+        # A role that attaches a letter still does.
+        self.assertEqual(len(list(sent["b@ops.co"].iter_attachments())), 2)
+        self.assertIn("a tailored cover letter",
+                      sent["b@ops.co"].get_body(preferencelist=("plain",)).get_content())
+
     def test_held_rows_dont_use_up_the_daily_cap(self):
         applicant, op, _ = self.reload_pipeline()
         import smtp_client
@@ -302,8 +334,9 @@ class DashboardTests(unittest.TestCase):
             self.role_form(key="devops"),                          # duplicate
             self.role_form(highlights="only one"),
             self.role_form(bullet_text_2=""),                      # title without text
-            self.role_form(letter_intro="", letter_closing="", bullet_title_1="", bullet_text_1="",
-                           bullet_title_2="", bullet_text_2=""),   # new role with no letter
+            self.role_form(attach_letter="on", letter_intro="", letter_closing="", bullet_title_1="",
+                           bullet_text_1="", bullet_title_2="", bullet_text_2=""),  # letter ticked but empty
+            self.role_form(attach_letter="on", bullet_text_2="", bullet_title_2=""),  # ticked, 1 bullet
         ]
         for form in cases:
             with self.subTest(key=form["key"]):
@@ -311,9 +344,39 @@ class DashboardTests(unittest.TestCase):
                 self.assertNotIn("Full Stack", self.fake.files.get("tracks.json", b"{}").decode())
         self.assertNotIn("tracks.json", self.fake.files)
 
+    def test_new_role_is_cv_only_by_default(self):
+        r = self.c.post("/roles/new", data=self.role_form(
+            letter_intro="", letter_closing="", bullet_title_1="", bullet_text_1="",
+            bullet_title_2="", bullet_text_2=""))
+        self.assertEqual(r.status_code, 302)
+        role = self.tracks()["fullstack"]
+        self.assertFalse(role["attach_letter"])
+        self.assertIsNone(role["letter"])
+        preview = self.app.role_preview(role)
+        self.assertIn("I have attached my CV.\n", preview["body"])
+        self.assertNotIn("cover letter", preview["body"])
+        self.assertIsNone(preview["letter"])
+        page = self.c.get("/roles/fullstack").data.decode()
+        self.assertIn("your CV only", page)
+
+    def test_ticking_attach_letter_keeps_and_previews_it(self):
+        self.c.post("/roles/new", data=self.role_form(attach_letter="on"))
+        role = self.tracks()["fullstack"]
+        self.assertTrue(role["attach_letter"])
+        self.assertEqual(role["letter"]["closing"], "Thanks, {company}.")
+        preview = self.app.role_preview(role)
+        self.assertIn("my CV and a tailored cover letter", preview["body"])
+        self.assertEqual(preview["letter"]["closing"], "Thanks, Acme Ltd.")
+        # Unticking later keeps the written letter but stops attaching it.
+        form = self.role_form(); form.pop("key")
+        self.c.post("/roles/fullstack", data=form)
+        role = self.tracks()["fullstack"]
+        self.assertFalse(role["attach_letter"])
+        self.assertIsNotNone(role["letter"])
+
     def test_devops_can_keep_sector_templates(self):
-        form = self.role_form(letter_intro="", letter_closing="", bullet_title_1="", bullet_text_1="",
-                              bullet_title_2="", bullet_text_2="")
+        form = self.role_form(attach_letter="on", letter_intro="", letter_closing="", bullet_title_1="",
+                              bullet_text_1="", bullet_title_2="", bullet_text_2="")
         form.pop("key")
         r = self.c.post("/roles/devops", data=form)
         self.assertEqual(r.status_code, 302)

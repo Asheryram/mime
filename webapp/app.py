@@ -1085,6 +1085,10 @@ def company_referral(slug):
         errors.append("Choose what to attach.")
     elif attach in ("both", "cv") and track in tracks and safe_call(state_repo.cv_size, tracks[track]["cv_path"]) is None:
         errors.append(f"The {track} role has no CV yet. Upload it on its Roles page, or attach the cover letter only.")
+    elif (attach in ("both", "letter") and track in tracks and not tracks[track].get("letter")
+          and state_repo.current_tenant()):
+        errors.append(f"The {track} role has no cover letter written. Send your CV only, "
+                      f"or write the letter on its Roles page.")
     if errors:
         for e in errors:
             flash(e, "error")
@@ -1514,6 +1518,11 @@ ROLE_TEXT_FIELDS = [
     ("followup_expertise", "Follow-up talking points", "“how my experience with ___ can support your team’s goals”."),
 ]
 LETTER_BULLETS = 3
+# Mirrors applicant.OUTREACH_ATTACH_LINE: the cold email names what's attached.
+OUTREACH_ATTACH_LINE = {
+    True: "I have attached my CV and a tailored cover letter.",
+    False: "I have attached my CV.",
+}
 
 
 def track_keys():
@@ -1566,16 +1575,29 @@ def role_from_form(form, existing=None):
         if title:
             bullets.append({"title": title, "text": text})
 
+    # The cover letter is optional: unticked (the default for a new role), the
+    # cold email carries the CV only and the letter fields may stay empty.
+    attach_letter = form.get("attach_letter") == "on"
+    role["attach_letter"] = attach_letter
     if not (intro or lead_in or closing or bullets):
+        if not attach_letter:
+            role["letter"] = None
         # Only a role that already uses the sector-specific templates
-        # (the original devops role) may keep an empty letter.
-        if existing is not None and existing.get("letter") is None:
+        # (the original devops role, never an invited user's) may attach
+        # a letter with the fields empty.
+        elif existing is not None and existing.get("letter") is None and not state_repo.current_tenant():
             role["letter"] = None
         else:
-            raise ValueError("Write the cover letter: an intro, at least 2 bullets, and a closing.")
-    else:
-        if not intro or not closing or len(bullets) < 2:
+            raise ValueError("You ticked \u201cAttach a cover letter\u201d: write it (an intro, at least 2 bullets, "
+                             "and a closing), or untick it to send your CV only.")
+    elif not intro or not closing or len(bullets) < 2:
+        if attach_letter:
             raise ValueError("The cover letter needs an intro, at least 2 bullets, and a closing.")
+        # CV only, with a half-written letter in the hidden fields: nothing
+        # sends it, so don't block the save over it, but say it wasn't kept.
+        role["letter"] = None
+        flash("Your unfinished cover letter wasn't saved. This role sends your CV only.", "info")
+    else:
         role["letter"] = {"intro": intro, "lead_in": lead_in, "bullets": bullets, "closing": closing}
     return role
 
@@ -1594,7 +1616,7 @@ def role_preview(role, company="Acme Ltd"):
         f"My name is <your name>. I am {role['credentials']}.\n\n"
         f"I am writing to express my strong interest in {role['interest_area']} "
         f"opportunities at {company}. To share details on how my background aligns "
-        f"with your work, I have attached my CV and a tailored cover letter.\n\n"
+        f"with your work, {OUTREACH_ATTACH_LINE[bool(role.get('attach_letter'))]}\n\n"
         f"Some highlights of my work include:\n"
         f"{highlights}\n\n"
         f"I would welcome the opportunity to speak briefly with a member of your team or "
@@ -1603,7 +1625,7 @@ def role_preview(role, company="Acme Ltd"):
         f"Thank you for your time and consideration.\n\n"
     )
     letter = None
-    if role.get("letter"):
+    if role.get("attach_letter") and role.get("letter"):
         def fill(t):
             return (t or "").replace("{company}", company).replace("{role}", role["role_title"])
         L = role["letter"]
@@ -1612,7 +1634,8 @@ def role_preview(role, company="Acme Ltd"):
             "bullets": [{"title": fill(b["title"]), "text": fill(b["text"])} for b in L["bullets"]],
             "closing": fill(L["closing"]),
         }
-    return {"subject": subject, "body": body, "letter": letter, "company": company}
+    return {"subject": subject, "body": body, "letter": letter, "company": company,
+            "attach_letter": bool(role.get("attach_letter"))}
 
 
 def _load_role(key):
@@ -1704,6 +1727,7 @@ def role_detail(key):
     size = safe_call(state_repo.cv_size, role["cv_path"])
     # Pre-fill the form from the stored role.
     form = {f: role.get(f, "") for f, _, _ in ROLE_TEXT_FIELDS}
+    form["attach_letter"] = "on" if role.get("attach_letter") else ""
     form["highlights"] = "\n".join(role.get("highlights", []))
     form["keywords"] = ", ".join(role.get("keywords", []))
     L = role.get("letter") or {}
@@ -1968,14 +1992,14 @@ def setup_steps():
     profile = state_repo.get_profile()
     keys = set(profile.get("keys_set", []))
     tracks, _ = current_tracks()
-    ready_role = any(t.get("active", True) and t.get("letter") and
+    ready_role = any(t.get("active", True) and (t.get("letter") or not t.get("attach_letter")) and
                      safe_call(state_repo.cv_size, t["cv_path"]) is not None for t in tracks.values())
     queries = state_repo.get_queries_text()
     has_search = bool(queries and any(l.strip() and not l.strip().startswith("#") for l in queries.splitlines()))
     return [
         ("Fill in your profile", bool(profile.get("full_name") and profile.get("email")), url_for("profile")),
         ("Save your Gmail app password", "gmail_app_password" in keys, url_for("profile") + "#keys"),
-        ("Add a role with its cover letter and CV, then turn it on", ready_role, url_for("roles")),
+        ("Add a role with its CV, then turn it on", ready_role, url_for("roles")),
         ("Write your searches", has_search, url_for("settings") + "#queries"),
         ("Save your Exa and Apify keys", {"exa_api_key", "apify_api_token"} <= keys, url_for("profile") + "#keys"),
     ]

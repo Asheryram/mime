@@ -58,7 +58,8 @@
       "cctv",
       "ict solutions"
     ],
-    "letter": null
+    "letter": null,
+    "attach_letter": true
   },
   "software": {
     "active": true,
@@ -122,6 +123,7 @@
         }
       ],
       "closing": "Thank you for your time and consideration. I would welcome the opportunity to discuss how my full-stack delivery, product focus, and ability to run what I build can support the engineering team at {company}."
-    }
+    },
+    "attach_letter": true
   }
 }

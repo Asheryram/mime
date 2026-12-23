@@ -60,6 +60,10 @@
   <div class="panel-head"><h2>Preview: what {{ preview.company }} would receive</h2></div>
   <p class="hint">Subject: <b>{{ preview.subject }}</b>. Your signature is added at send time.</p>
   <pre style="white-space: pre-wrap; font-family: var(--mono); font-size: 13px; line-height: 1.6; margin: 0 0 18px;">{{ preview.body }}</pre>
+  {% if not preview.attach_letter %}
+  <p class="muted">Attached: <b>your CV only</b>. To add a cover letter, tick &ldquo;Attach a cover letter&rdquo; below and write it.</p>
+  {% else %}
+  <p class="hint">Attached: <b>your CV and a cover letter</b>.</p>
   <h3 style="font-size: 14px; margin: 0 0 8px;">Cover letter body</h3>
   {% if preview.letter %}
     <div style="max-width: 80ch; font-size: 14px; line-height: 1.6;">
@@ -70,6 +74,7 @@
     </div>
   {% else %}
     <p class="muted">Uses the sector-specific DevOps letters (fintech, bank, consultancy, ISP, startup), chosen by each company's type.</p>
+  {% endif %}
   {% endif %}
 </section>
 {% endif %}
@@ -101,7 +106,10 @@
         <textarea id="keywords" name="keywords" rows="3" placeholder="react, node.js, typescript, saas, web application">{{ form.get('keywords', '') }}</textarea></div>
     </div>
 
-    <h3 style="font-size: 14px; margin: 18px 0 4px;">Cover letter</h3>
+    <h3 style="font-size: 14px; margin: 18px 0 4px;">Cover letter (optional)</h3>
+    <p class="hint">By default each company gets your CV only. Tick this to attach a cover letter as well; save, then check it in the preview before you turn the role on.</p>
+    <label class="check" style="margin-bottom: 10px;"><input type="checkbox" id="attach_letter" name="attach_letter" {{ 'checked' if form.get('attach_letter') == 'on' }}> Attach a cover letter</label>
+    <div id="letter-fields">
     <p class="hint">Write <span class="mono">{company}</span> and <span class="mono">{role}</span> where the company's name and the role title should go.{% if key and role.get('letter') is none %} Leave every letter field empty to keep the sector-specific DevOps letters.{% endif %}</p>
     <div class="form-grid">
       <div class="full"><label for="letter_intro">Intro paragraph</label>
@@ -117,6 +125,14 @@
       <div class="full"><label for="letter_closing">Closing paragraph</label>
         <textarea id="letter_closing" name="letter_closing" rows="3" placeholder="Thank you for your time and consideration. I would welcome the opportunity to discuss how ... can support the team at {company}.">{{ form.get('letter_closing', '') }}</textarea></div>
     </div>
+    </div>
+    <script>
+      (function () {
+        var box = document.getElementById("attach_letter"), fields = document.getElementById("letter-fields");
+        function sync() { fields.hidden = !box.checked; }
+        box.addEventListener("change", sync); sync();
+      })();
+    </script>
     <div class="form-actions">
       <button type="submit">{{ 'Save role' if key else 'Add role (switched off)' }}</button>
       <a href="{{ url_for('roles') }}" class="btn ghost">Cancel</a>

@@ -113,6 +113,11 @@ CV_ATTACHMENT_NAME = f"{FILE_SLUG}_CV.pdf"
 #                      {company} and {role} filled in per company. null keeps
 #                      the sector-specific DevOps templates in
 #                      cover_letter_generator.get_template_paragraphs().
+#   attach_letter      bool. Whether the cold email carries a cover letter PDF
+#                      next to the CV. Off means CV only, and the email says so.
+#                      New roles start off. A tracks.json saved before this
+#                      field existed keeps what it did: a letter whenever the
+#                      role has one (and always for the owner's built-in roles).
 #
 # Every claim must be one that track's CV backs up: the letter and the CV are
 # read side by side, and an unbacked claim is worse than no claim.
@@ -180,6 +185,10 @@ def load_tracks(path=None):
                                  f"bullets with a title and text each.")
         t.setdefault("active", True)
         t.setdefault("letter", None)
+        if "attach_letter" not in t:
+            t["attach_letter"] = bool(t["letter"]) or not TENANT_MODE
+        if not isinstance(t["attach_letter"], bool):
+            raise ValueError(f"{path}: track '{key}' attach_letter must be true or false.")
     return data
 
 
@@ -213,11 +222,35 @@ def track_hold_reason(track=None):
         return f"track '{key}' is switched off"
     if not os.path.exists(t["cv_path"]):
         return f"no CV for track '{key}' at '{t['cv_path']}'"
-    if TENANT_MODE and not t.get("letter"):
+    if attach_letter_for(key) and TENANT_MODE and not t.get("letter"):
         # The letter-less fallback is the owner's sector letters, written about
         # the owner's own experience: never for anyone else.
-        return f"track '{key}' has no cover letter written"
+        return f"track '{key}' is set to attach a cover letter but has none written"
     return None
+
+
+def attach_letter_for(track=None):
+    """Whether this track's cold email carries a cover letter, or the CV only."""
+    t = TRACKS.get((track or DEFAULT_TRACK).strip().lower())
+    return bool(t and t.get("attach_letter"))
+
+
+def letter_available(track=None):
+    """
+    Whether a cover letter can be built for this track at all: its own letter,
+    or (for the owner only) the sector templates. A referral asking for a
+    letter on a role without one must fail, not borrow the owner's letters.
+    """
+    t = TRACKS.get((track or DEFAULT_TRACK).strip().lower())
+    return bool(t) and (bool(t.get("letter")) or not TENANT_MODE)
+
+
+# The one sentence of the cold email that names the attachments. Mirrored in
+# webapp/app.py's role_preview.
+OUTREACH_ATTACH_LINE = {
+    True: "I have attached my CV and a tailored cover letter.",
+    False: "I have attached my CV.",
+}
 
 
 def headline_for(track=None):
@@ -263,7 +296,7 @@ def build_outreach_body(company_name, track=None):
         f"My name is {FULL_NAME}. I am {t['credentials']}.\n\n"
         f"I am writing to express my strong interest in {t['interest_area']} "
         f"opportunities at {company_name}. To share details on how my background aligns "
-        f"with your work, I have attached my CV and a tailored cover letter.\n\n"
+        f"with your work, {OUTREACH_ATTACH_LINE[attach_letter_for(track)]}\n\n"
         f"Some highlights of my work include:\n"
         f"{highlights}\n\n"
         f"I would welcome the opportunity to speak briefly with a member of your team or "

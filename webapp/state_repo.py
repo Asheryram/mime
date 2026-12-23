@@ -253,6 +253,10 @@ def _backfill(tracks):
     for key, t in tracks.items():
         if "keywords" not in t:
             t["keywords"] = [] if _TENANT.get() else list(DEFAULT_TRACKS.get(key, {}).get("keywords", []))
+        if "attach_letter" not in t:
+            # Saved before the setting existed: keep sending what it sent
+            # (mirrors applicant.load_tracks).
+            t["attach_letter"] = bool(t.get("letter")) or not _TENANT.get()
     return tracks
 
 

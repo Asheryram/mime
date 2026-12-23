@@ -753,7 +753,9 @@ def run_generate_letters():
         os.makedirs(LETTERS_DIR)
 
     queue = load_queue()
-    target_rows = [r for r in queue if r["email"] and r["status"] in ["Pending", "Approved"]]
+    # A CV-only role sends no letter, so there is none to build or review.
+    target_rows = [r for r in queue if r["email"] and r["status"] in ["Pending", "Approved"]
+                   and applicant.attach_letter_for(r["track"])]
 
     if not target_rows:
         print("[Pipeline] No companies in queue with emails that need cover letters generated.")
@@ -832,9 +834,10 @@ def run_send_emails():
 
     for i, r in enumerate(to_send):
         pdf_path = letter_path(r["company_name"])
+        with_letter = applicant.attach_letter_for(r["track"])
 
-        # Auto-generate letter if missing
-        if not os.path.exists(pdf_path):
+        # Auto-generate letter if missing (only for roles that attach one)
+        if with_letter and not os.path.exists(pdf_path):
             print(f"[Pipeline] Cover letter PDF missing for {r['company_name']}. Generating on the fly...")
             if not os.path.exists(LETTERS_DIR):
                 os.makedirs(LETTERS_DIR)
@@ -857,7 +860,8 @@ def run_send_emails():
                 cv_path=applicant.cv_path_for(r["track"]),
                 role_title=applicant.get_track(r["track"])["role_title"],
                 subject=applicant.subject_for(r["track"]),
-                body=applicant.build_outreach_body(r["company_name"], r["track"])
+                body=applicant.build_outreach_body(r["company_name"], r["track"]),
+                attach_letter=with_letter,
             )
         except GmailAuthError as e:
             # The login broke mid-run; this row and the rest stay Approved.
@@ -921,6 +925,8 @@ def run_send_referrals():
             problem = f"its role '{r['track']}' no longer exists"
         elif want_cv and not os.path.exists(applicant.cv_path_for(r["track"]) or ""):
             problem = f"no CV for role '{r['track']}'"
+        elif want_letter and not applicant.letter_available(r["track"]):
+            problem = f"role '{r['track']}' has no cover letter written"
         if problem:
             r["referral_status"], r["referral_note"] = "failed", problem
             print(f"[Referral] Not sending to {r['company_name']}: {problem}.")
@@ -1055,7 +1061,9 @@ def log_outreach(row, status):
             "company_name": row["company_name"],
             "email": row["email"],
             "status": status,
-            "cover_letter": letter_filename(row["company_name"])
+            # Blank for a CV-only role: no letter went out.
+            "cover_letter": (letter_filename(row["company_name"])
+                             if applicant.attach_letter_for(row.get("track")) else ""),
         })
 
 def show_status():

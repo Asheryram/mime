@@ -415,10 +415,33 @@ class FriendModeTests(InTempDir):
         with self.assertRaises(ValueError):
             self.reload_pipeline()
 
-    def test_role_without_letter_is_held_not_sent_with_owner_letters(self):
+    def test_role_without_letter_sends_cv_only(self):
         self.write_friend(letter=False)
         applicant, _, _ = self.reload_pipeline()
-        self.assertIn("no cover letter", applicant.track_hold_reason("frontend"))
+        self.assertFalse(applicant.attach_letter_for("frontend"))
+        self.assertIsNone(applicant.track_hold_reason("frontend"))
+        self.assertNotIn("cover letter", applicant.build_outreach_body("Lagos Co", "frontend"))
+
+    def test_letter_ticked_but_unwritten_is_held_not_sent_with_owner_letters(self):
+        self.write_friend(letter=False)
+        t = json.load(open("tracks.json")); t["frontend"]["attach_letter"] = True
+        write_file("tracks.json", json.dumps(t).encode())
+        applicant, _, _ = self.reload_pipeline()
+        self.assertIn("has none written", applicant.track_hold_reason("frontend"))
+
+    def test_referral_letter_never_borrows_the_owner_letters(self):
+        self.write_friend(letter=False)
+        applicant, op, _ = self.reload_pipeline()
+        import smtp_client
+        fake = FakeSMTP(); fake.install(smtp_client)
+        write_queue(op, [{"company_name": "Lagos Co", "email": "hr@lagos.co", "status": "Sent",
+                          "track": "frontend", "referral_email": "jobs@lagos.co",
+                          "referral_attach": "both", "referral_status": "queued"}])
+        op.run_send_referrals()
+        self.assertEqual(fake.sent, [])
+        row = op.load_queue()[0]
+        self.assertEqual(row["referral_status"], "failed")
+        self.assertIn("no cover letter", row["referral_note"])
 
     def test_no_owner_searches(self):
         # Give the friend roles named like the owner's ("software", "devops"),
