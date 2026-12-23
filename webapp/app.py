@@ -1510,11 +1510,9 @@ MAX_FIELD = 1200
 # (field, label, hint) for the one-line pitch fields, in form order.
 ROLE_TEXT_FIELDS = [
     ("role_title", "Role title", "Used as “the ___ position at <company>”. e.g. Full-Stack Engineer"),
-    ("headline", "Letterhead title", "Printed under your name on the cover letter."),
     ("subject_area", "Email subject area", "Subject becomes “___ Application - <your name>”."),
     ("interest_area", "Interest area", "“I am writing to express my strong interest in ___ opportunities”."),
     ("credentials", "Who you are", "“My name is <you>. I am ___.”"),
-    ("closing_skills", "Closing skills", "e.g. backend engineering skills, product focus, and adaptability"),
     ("followup_expertise", "Follow-up talking points", "“how my experience with ___ can support your team’s goals”."),
 ]
 LETTER_BULLETS = 3
@@ -1544,6 +1542,9 @@ def role_from_form(form, existing=None):
     role = dict(existing or {})
     for field, label, _ in ROLE_TEXT_FIELDS:
         role[field] = _clean(form.get(field), label)
+    # Only printed on the cover letter, so optional (falls back to your
+    # profile's headline).
+    role["headline"] = _clean(form.get("headline"), "Letterhead title", required=False)
 
     highlights = [h.strip().lstrip("-• ").strip() for h in form.get("highlights", "").splitlines()]
     highlights = [h for h in highlights if h]
@@ -1727,6 +1728,7 @@ def role_detail(key):
     size = safe_call(state_repo.cv_size, role["cv_path"])
     # Pre-fill the form from the stored role.
     form = {f: role.get(f, "") for f, _, _ in ROLE_TEXT_FIELDS}
+    form["headline"] = role.get("headline", "")
     form["attach_letter"] = "on" if role.get("attach_letter") else ""
     form["highlights"] = "\n".join(role.get("highlights", []))
     form["keywords"] = ", ".join(role.get("keywords", []))
@@ -1767,7 +1769,7 @@ def role_active(key):
 
 # What "reset to built-in pitch" replaces: the words, not the role's CV,
 # on/off state or keywords (which decide targeting, and you may have tuned).
-PITCH_FIELDS = [f for f, _, _ in ROLE_TEXT_FIELDS] + ["highlights", "letter"]
+PITCH_FIELDS = [f for f, _, _ in ROLE_TEXT_FIELDS] + ["headline", "closing_skills", "highlights", "letter"]
 
 
 def builtin_pitch_differs(key, role):

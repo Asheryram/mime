@@ -96,12 +96,13 @@ CV_ATTACHMENT_NAME = f"{FILE_SLUG}_CV.pdf"
 #   cv_path            The PDF attached for this track. Tailor each CV to the
 #                      role but keep the facts identical across them. A track
 #                      whose CV is missing is held, never sent with another's.
-#   headline           Title under your name on the cover letter letterhead.
+#   headline           Optional. Title under your name on the cover letter
+#                      letterhead; falls back to the profile's headline.
 #   role_title         "...the {role_title} position at <company>".
 #   subject_area       Email subject: "<subject_area> Application - <name>".
 #   interest_area      "...strong interest in <interest_area> opportunities".
 #   credentials        "My name is X. I am <credentials>."
-#   closing_skills     Closing line of the default letter.
+#   closing_skills     Optional, unused by the pipeline (kept on older roles).
 #   highlights         list of 2-5 strings, the email's bullet points.
 #   followup_expertise "...how my experience with <this> can support...".
 #   keywords           list of words/phrases that mark a company as a fit for
@@ -130,9 +131,11 @@ DEFAULT_TRACKS_FILE = os.path.join(_HERE, "webapp", "tracks_default.json")
 TRACK_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 CV_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$")
 
+# headline and closing_skills only ever served the cover letter, which is
+# optional, so a CV-only role doesn't need them.
 REQUIRED_TRACK_FIELDS = [
-    "cv_path", "headline", "role_title", "subject_area", "interest_area",
-    "credentials", "closing_skills", "highlights", "followup_expertise",
+    "cv_path", "role_title", "subject_area", "interest_area",
+    "credentials", "highlights", "followup_expertise",
 ]
 
 

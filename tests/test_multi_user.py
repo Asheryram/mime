@@ -105,6 +105,31 @@ class DashboardIsolationTests(unittest.TestCase):
 
     # --- sign-up and access -------------------------------------------------------------
 
+    def test_a_friend_adds_a_role_with_no_cover_letter_fields_at_all(self):
+        # Only what a CV-only role needs: nothing letter-related (no letter,
+        # no letterhead title, no closing skills) is asked for.
+        self.friend()
+        page = self.c.get("/roles/new").data.decode()
+        for letter_only in ('name="headline" value="" required', 'name="closing_skills"'):
+            self.assertNotIn(letter_only, page)
+        form = {"key": "frontend", "role_title": "Frontend Engineer", "subject_area": "Frontend Engineering",
+                "interest_area": "frontend engineering", "credentials": "a frontend engineer",
+                "followup_expertise": "React", "highlights": "Built A\nShipped B", "keywords": "react"}
+        r = self.c.post("/roles/new", data=form)
+        self.assertEqual(r.status_code, 302)
+        tid = self.fdb.members[FRIEND]["tenant"]
+        tracks = json.loads(self.fake.files[f"tenants/{tid}/tracks.json"])
+        role = tracks["frontend"]
+        self.assertFalse(role["attach_letter"])
+        self.assertIsNone(role["letter"])
+        # ...and the pipeline accepts what was saved.
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tracks.json")
+            with open(path, "w") as f:
+                json.dump(tracks, f)
+            import applicant
+            self.assertIn("frontend", applicant.load_tracks(path))
+
     def test_only_invited_emails_can_sign_up(self):
         r = self.signup("stranger@gmail.com")
         self.assertIn(b"hasn&#39;t been invited", r.data)
