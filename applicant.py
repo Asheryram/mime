@@ -303,7 +303,7 @@ def build_outreach_body(company_name, track=None):
         f"Some highlights of my work include:\n"
         f"{highlights}\n\n"
         f"I would welcome the opportunity to speak briefly with a member of your team or "
-        f"your engineering leads about how my skills and experience can "
+        f"the hiring manager about how my skills and experience can "
         f"add value to {company_name}.\n\n"
         f"Thank you for your time and consideration.\n\n"
         f"{signature_block()}"

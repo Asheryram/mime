@@ -1724,7 +1724,7 @@ def role_preview(role, company="Acme Ltd"):
         f"Some highlights of my work include:\n"
         f"{highlights}\n\n"
         f"I would welcome the opportunity to speak briefly with a member of your team or "
-        f"your engineering leads about how my skills and experience can "
+        f"the hiring manager about how my skills and experience can "
         f"add value to {company}.\n\n"
         f"Thank you for your time and consideration.\n\n"
     )
