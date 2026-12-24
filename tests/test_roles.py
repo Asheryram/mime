@@ -364,6 +364,72 @@ class DashboardTests(unittest.TestCase):
         page = self.c.get("/roles/fullstack").data.decode()
         self.assertIn("your CV only", page)
 
+    # --- the step-by-step setup ------------------------------------------------------
+
+    def wizard_form(self, **over):
+        form = {"wizard": "1", "preset": "nutrition", "role_title": "Nutritionist", "subject_area": "Nutritionist",
+                "interest_area": "nutrition and dietetics", "credentials": "a registered nutritionist from UCC",
+                "highlights": "Counselled 80 patients a month\nRan 12 community talks",
+                "followup_expertise": "meal planning", "keywords": "nutrition, dietitian", "attach_letter": ""}
+        form.update(over)
+        return form
+
+    def test_new_role_opens_the_step_by_step_setup(self):
+        page = self.c.get("/roles/new").data.decode()
+        self.assertIn("What kind of work do you do?", page)
+        self.assertIn("Nutrition and dietetics", page)
+        self.assertIn("\u00a7credentials\u00a7", page, "the live preview is built from the real email")
+        full = self.c.get("/roles/new?full=1").data.decode()
+        self.assertIn("Give this role a short nickname", full, "the one-page form is still there")
+        self.assertNotIn("What kind of work do you do?", full)
+
+    def test_setup_names_the_role_from_its_title(self):
+        r = self.c.post("/roles/new", data=self.wizard_form())
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/roles/nutritionist", r.headers["Location"])
+        role = self.tracks()["nutritionist"]
+        self.assertFalse(role["active"], "a new role starts switched off")
+        self.assertEqual(role["cv_path"], "cv_nutritionist.pdf")
+        self.assertEqual(role["highlights"], ["Counselled 80 patients a month", "Ran 12 community talks"])
+
+    def test_setup_accepts_one_box_per_achievement_without_javascript(self):
+        form = self.wizard_form(highlights="", highlight_1="Counselled 80 patients", highlight_2="",
+                                highlight_3="Ran 12 talks")
+        self.assertEqual(self.c.post("/roles/new", data=form).status_code, 302)
+        self.assertEqual(self.tracks()["nutritionist"]["highlights"], ["Counselled 80 patients", "Ran 12 talks"])
+
+    def test_setup_picks_a_free_name_when_the_title_is_taken(self):
+        self.c.post("/roles/new", data=self.wizard_form())
+        self.c.post("/roles/new", data=self.wizard_form())
+        self.assertIn("nutritionist-2", self.tracks())
+        self.assertEqual(self.tracks()["nutritionist-2"]["cv_path"], "cv_nutritionist-2.pdf")
+
+    def test_example_placeholders_can_never_be_saved(self):
+        for field, value in [("credentials", "a nutritionist from [University]"),
+                             ("highlights", "Counselled [80+] patients\nRan talks")]:
+            with self.subTest(field=field):
+                r = self.c.post("/roles/new", data=self.wizard_form(**{field: value}))
+                self.assertEqual(r.status_code, 200, "the setup re-opens instead of saving")
+                self.assertIn("square brackets", r.data.decode())
+                self.assertNotIn("tracks.json", self.fake.files)
+        r = self.c.post("/roles/new", data=self.wizard_form(
+            attach_letter="on", letter_intro="I want {role} at {company}.", letter_closing="Thanks, {company}.",
+            bullet_title_1="Care", bullet_text_1="At [hospital]", bullet_title_2="Talks", bullet_text_2="Ran 12."))
+        self.assertIn("[hospital]", r.data.decode())
+        self.assertNotIn("tracks.json", self.fake.files)
+
+    def test_every_preset_starts_with_placeholders_and_a_title(self):
+        import role_presets
+        ids = [p["id"] for p in role_presets.ROLE_PRESETS]
+        self.assertEqual(ids[-1], "other")
+        self.assertEqual(len(ids), len(set(ids)))
+        for p in role_presets.ROLE_PRESETS:
+            with self.subTest(preset=p["id"]):
+                self.assertTrue(self.app.PLACEHOLDER_RE.search(p["credentials"]),
+                                "examples must mark what only the user knows")
+                self.assertGreaterEqual(len(p["highlights"]), 2)
+                self.assertGreaterEqual(len(p["bullets"]), 2)
+
     def test_ticking_attach_letter_keeps_and_previews_it(self):
         self.c.post("/roles/new", data=self.role_form(attach_letter="on"))
         role = self.tracks()["fullstack"]

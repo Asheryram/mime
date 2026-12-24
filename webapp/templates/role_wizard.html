@@ -1,0 +1,360 @@
+{% extends "base_app.html" %}
+{% block title %}Set up your applications · Outbound{% endblock %}
+{% block page_title %}Set up your applications{% endblock %}
+{% block page_sub %}About 5 minutes. One question at a time, with an example to start from.{% endblock %}
+{% block page_actions %}{% endblock %}
+{% block content %}
+<style>
+  .wz { max-width: 640px; margin: 0 auto; padding-bottom: 96px; }
+  .wz-progress { position: sticky; top: 0; z-index: 5; background: var(--bg, #fff); padding: 10px 0 12px; }
+  .wz-progress .bar { height: 8px; border-radius: 99px; background: var(--surface-3, #eee); overflow: hidden; }
+  .wz-progress .fill { height: 100%; width: 0; background: var(--accent, #2f6fed); border-radius: 99px; transition: width .35s ease; }
+  .wz-progress .meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--fg-3); margin-top: 6px; }
+  .wz-progress .meta b { color: var(--fg-2); font-weight: 600; }
+
+  .js .wz-step { display: none; }
+  .js .wz-step.on { display: block; animation: wz-in .25s ease; }
+  @keyframes wz-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .wz-step { padding: 8px 0 24px; }
+  .wz-cheer { display: inline-block; font-size: 13px; font-weight: 600; color: var(--accent, #2f6fed);
+    background: color-mix(in srgb, var(--accent, #2f6fed) 10%, transparent); border-radius: 99px; padding: 4px 12px; margin-bottom: 12px; }
+  .wz-step h2 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; color: var(--fg); }
+  .wz-lead { font-size: 15.5px; line-height: 1.55; color: var(--fg-2); margin: 0 0 18px; }
+  .wz-field { margin-bottom: 18px; }
+  .wz-field > label { display: block; font-size: 15px; font-weight: 600; color: var(--fg); margin-bottom: 6px; }
+  .wz textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.55;
+    padding: 12px 14px; border-radius: 10px; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; }
+  .wz-help { font-size: 13.5px; line-height: 1.5; color: var(--fg-3); margin: 6px 0 0; }
+  .wz-reads { font-size: 14px; line-height: 1.55; color: var(--fg-3); margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--border); overflow-wrap: anywhere; }
+  .wz-reads b { color: var(--fg); }
+  .wz-todo { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+    background: color-mix(in srgb, #f5c518 18%, transparent); border: 1px solid color-mix(in srgb, #e0a800 50%, transparent); color: var(--fg); }
+  .wz-todo.show { display: block; }
+  .wz-todo .tag { display: inline-block; font-family: var(--mono); font-size: 12.5px; background: var(--bg, #fff); border: 1px solid #e0a800; border-radius: 6px; padding: 1px 6px; margin: 3px 4px 0 0; }
+  .wz-todo a.tag { color: inherit; text-decoration: none; cursor: pointer; }
+  .js .wz-hl[data-extra]:not(.shown) { display: none; }
+  #wz-more-hl { margin-bottom: 4px; }
+  .wz-count { font-size: 13.5px; margin-top: 6px; color: var(--fg-3); }
+  .wz-count.bad { color: var(--danger, #c0392b); }
+  .wz-error { display: none; color: var(--danger, #c0392b); font-size: 14px; margin-top: 8px; }
+  .wz-error.show { display: block; }
+
+  .wz-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .wz-card { position: relative; display: block; border: 2px solid var(--border); border-radius: 12px; padding: 14px; cursor: pointer;
+    font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--fg); background: var(--surface-1, transparent); transition: border-color .15s, background .15s; }
+  .wz-card input { position: absolute; opacity: 0; pointer-events: none; }
+  .wz-card small { display: block; font-weight: 400; font-size: 13px; color: var(--fg-3); margin-top: 3px; }
+  .wz-card:has(input:checked) { border-color: var(--accent, #2f6fed); background: color-mix(in srgb, var(--accent, #2f6fed) 8%, transparent); }
+  .wz-card:has(input:focus-visible) { outline: 2px solid var(--accent, #2f6fed); outline-offset: 2px; }
+
+  .wz-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--bg, #fff); border-top: 1px solid var(--border);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .wz-nav .in { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; }
+  .wz-nav button { flex: 1; font-size: 16px; padding: 13px 16px; border-radius: 10px; }
+  .wz-nav .back { flex: 0 0 auto; }
+  .no-js .wz-nav { position: static; }
+
+  .wz-email { border: 2px solid var(--accent, #2f6fed); border-radius: 12px; overflow: hidden; background: var(--surface-2, #fafafa); }
+  .wz-email .head { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+  .wz-email .lbl { display: inline-block; min-width: 72px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-3); }
+  .wz-email .body { padding: 14px; white-space: pre-wrap; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .wz-email a.ans { background: color-mix(in srgb, #f5c518 35%, transparent); border-bottom: 2px solid #e0a800; border-radius: 3px;
+    padding: 0 2px; color: inherit; text-decoration: none; }
+  .wz-next-steps { margin: 18px 0 0; padding: 14px; border-radius: 12px; background: var(--surface-2, #fafafa); font-size: 14.5px; line-height: 1.6; }
+  .wz-next-steps ol { margin: 6px 0 0; padding-left: 20px; }
+  .wz-alt { text-align: center; font-size: 13.5px; margin-top: 18px; }
+</style>
+
+<div class="wz" id="wz">
+  <div class="wz-progress" aria-hidden="true">
+    <div class="bar"><div class="fill" id="wz-fill"></div></div>
+    <div class="meta"><span id="wz-label"></span><b id="wz-count"></b></div>
+  </div>
+
+  <form method="post" action="{{ url_for('role_new') }}" id="wz-form" novalidate>
+    <input type="hidden" name="wizard" value="1">
+    <input type="hidden" name="subject_area" id="subject_area" value="{{ form.get('subject_area', '') }}">
+
+    <section class="wz-step" data-name="Your work">
+      <span class="wz-cheer">Let's get you applying</span>
+      <h2>What kind of work do you do?</h2>
+      <p class="wz-lead">We'll fill in a first draft for your field. You'll change the details to your own in the next steps.</p>
+      <div class="wz-cards" role="radiogroup" aria-label="Your field">
+        {% for p in presets %}
+        <label class="wz-card"><input type="radio" name="preset" value="{{ p.id }}" {{ 'checked' if form.get('preset') == p.id }}>{{ p.label }}
+          {% if p.id != 'other' %}<small>e.g. {{ p.role_title }}</small>{% else %}<small>Write it yourself</small>{% endif %}</label>
+        {% endfor %}
+      </div>
+      <p class="wz-error" data-error="preset">Choose the one closest to your work. “Something else” is fine.</p>
+    </section>
+
+    <section class="wz-step" data-name="The job">
+      <span class="wz-cheer">Good choice</span>
+      <h2>What job are you applying for?</h2>
+      <p class="wz-lead">Write it the way an employer would in a job advert.</p>
+      <div class="wz-field"><label for="role_title">Job title</label>
+        <textarea id="role_title" name="role_title" rows="1" data-oneline data-required>{{ form.get('role_title', '') }}</textarea>
+        <p class="wz-reads">Your email subject: <span data-reads="subject"></span></p></div>
+      <div class="wz-field"><label for="interest_area">Your field, in a few words</label>
+        <textarea id="interest_area" name="interest_area" rows="1" data-oneline data-required>{{ form.get('interest_area', '') }}</textarea>
+        <p class="wz-reads">In your email: <span data-reads="interest_area"></span></p></div>
+      <div class="wz-todo" data-todo></div>
+      <p class="wz-error" data-error>Fill in both boxes to continue.</p>
+    </section>
+
+    <section class="wz-step" data-name="About you">
+      <span class="wz-cheer">You're doing great</span>
+      <h2>Introduce yourself in one sentence</h2>
+      <p class="wz-lead">Your qualification, where you studied, and what you're experienced in. Change the parts in <b>[brackets]</b> to your own details.</p>
+      <div class="wz-field"><label for="credentials">About you</label>
+        <textarea id="credentials" name="credentials" rows="3" data-oneline data-required>{{ form.get('credentials', '') }}</textarea>
+        <p class="wz-reads">In your email: <span data-reads="credentials"></span></p></div>
+      <div class="wz-todo" data-todo></div>
+      <p class="wz-error" data-error>Write a sentence about yourself to continue.</p>
+    </section>
+
+    <section class="wz-step" data-name="Achievements">
+      <span class="wz-cheer">Halfway there</span>
+      <h2>What are you proud of at work?</h2>
+      <p class="wz-lead">Write 2 to 5 things you've done, one in each box. Real numbers make employers stop and read, so put yours in the <b>[brackets]</b>. No exact number? Write it without one.</p>
+      <input type="hidden" id="highlights" name="highlights" value="{{ form.get('highlights', '') }}">
+      {% set saved = (form.get('highlights', '') or '').split('\n') %}
+      {% for i in range(1, 6) %}
+      <div class="wz-field wz-hl" {{ 'data-extra' if i > 3 }}><label for="hl_{{ i }}">Achievement {{ i }}{{ ' (optional)' if i > 2 }}</label>
+        <textarea id="hl_{{ i }}" name="highlight_{{ i }}" rows="2" data-oneline data-hl>{{ saved[i - 1] if saved|length >= i else '' }}</textarea></div>
+      {% endfor %}
+      <button type="button" class="ghost sm" id="wz-more-hl">+ Add another</button>
+      <p class="wz-count" data-count></p>
+      <div class="wz-todo" data-todo></div>
+      <p class="wz-error" data-error>Write at least 2 achievements, one per line.</p>
+    </section>
+
+    <section class="wz-step" data-name="Follow-up">
+      <span class="wz-cheer">That was the hardest part. Well done.</span>
+      <h2>What should a follow-up email mention?</h2>
+      <p class="wz-lead">If a company doesn't reply in 6 days, one polite reminder goes out. Name 2 or 3 of your strengths.</p>
+      <div class="wz-field"><label for="followup_expertise">Your strengths</label>
+        <textarea id="followup_expertise" name="followup_expertise" rows="2" data-oneline data-required>{{ form.get('followup_expertise', '') }}</textarea>
+        <p class="wz-reads">In the reminder: <span data-reads="followup_expertise"></span></p></div>
+      <div class="wz-todo" data-todo></div>
+      <p class="wz-error" data-error>Name at least one strength to continue.</p>
+    </section>
+
+    <section class="wz-step" data-name="Employers">
+      <span class="wz-cheer">Almost done</span>
+      <h2>Which employers should get your email?</h2>
+      <p class="wz-lead">Outbound reads each company's website. If it mentions at least 2 of these words, your email goes to them. We've picked words for your field: add or remove any, separated by commas.</p>
+      <div class="wz-field"><label for="keywords">Words to look for</label>
+        <textarea id="keywords" name="keywords" rows="3">{{ form.get('keywords', '') }}</textarea>
+        <p class="wz-help">Leave this as it is if you're not sure. Your searches decide most of it anyway.</p></div>
+    </section>
+
+    <section class="wz-step" data-name="Cover letter">
+      <span class="wz-cheer">One last choice</span>
+      <h2>Send a cover letter too?</h2>
+      <p class="wz-lead">Your CV always goes with the email. A short cover letter makes you look more serious, especially in health and education.</p>
+      <div class="wz-cards" role="radiogroup" aria-label="Cover letter">
+        <label class="wz-card"><input type="radio" name="attach_letter" value="on" {{ 'checked' if form.get('attach_letter') == 'on' }}>Yes, add a cover letter<small>We'll start it for you</small></label>
+        <label class="wz-card"><input type="radio" name="attach_letter" value="" {{ 'checked' if form and form.get('attach_letter') != 'on' }}>No, just my CV<small>You can add one later</small></label>
+      </div>
+      <div id="wz-letter" hidden style="margin-top: 20px;">
+        <p class="wz-help" style="margin-bottom: 12px;"><b>{company}</b> and <b>{role}</b> are filled in for each employer automatically.</p>
+        <div class="wz-field"><label for="letter_intro">Opening paragraph</label>
+          <textarea id="letter_intro" name="letter_intro" rows="3">{{ form.get('letter_intro', '') }}</textarea></div>
+        {% for i in (1, 2) %}
+        <div class="wz-field"><label for="bullet_title_{{ i }}">Point {{ i }}: short heading</label>
+          <textarea id="bullet_title_{{ i }}" name="bullet_title_{{ i }}" rows="1" data-oneline>{{ form.get('bullet_title_' ~ i, '') }}</textarea>
+          <label for="bullet_text_{{ i }}" style="font-weight: 400; font-size: 14px; margin: 8px 0 6px; display: block; color: var(--fg-2);">What you did</label>
+          <textarea id="bullet_text_{{ i }}" name="bullet_text_{{ i }}" rows="2">{{ form.get('bullet_text_' ~ i, '') }}</textarea></div>
+        {% endfor %}
+        <div class="wz-field"><label for="letter_closing">Closing paragraph</label>
+          <textarea id="letter_closing" name="letter_closing" rows="2">{{ form.get('letter_closing', '') }}</textarea></div>
+        <div class="wz-todo" data-todo></div>
+      </div>
+      <p class="wz-error" data-error>Choose yes or no to continue.</p>
+    </section>
+
+    <section class="wz-step" data-name="Check your email">
+      <span class="wz-cheer">You did it</span>
+      <h2>Here's the email employers will get</h2>
+      <p class="wz-lead">Read it once. The <a class="ans" style="background: color-mix(in srgb, #f5c518 35%, transparent); border-bottom: 2px solid #e0a800; border-radius: 3px; padding: 0 2px; text-decoration: none; color: inherit;">highlighted</a> parts are yours: tap one to change it.</p>
+      <div class="wz-email">
+        <div class="head">
+          <div><span class="lbl">Subject</span> <span id="wz-subject"></span></div>
+          <div><span class="lbl">Attached</span> <span id="wz-attached"></span></div>
+        </div>
+        <div class="body" id="wz-body"></div>
+      </div>
+      <p class="wz-help">“{{ email_template.company }}” is an example: each email uses the real employer's name. Your name, phone and LinkedIn are added at the end.</p>
+      <div class="wz-todo" id="wz-review-todo"></div>
+      <div class="wz-next-steps"><b>After you save:</b>
+        <ol><li>Upload your CV (PDF).</li><li>Switch the role on. Emails start going out on the next weekday.</li></ol></div>
+    </section>
+
+    <nav class="wz-nav">
+      <div class="in">
+        <button type="button" class="ghost back" id="wz-back">Back</button>
+        <button type="button" id="wz-next">Next</button>
+        <button type="submit" id="wz-save" hidden>Save my role</button>
+      </div>
+    </nav>
+  </form>
+  <p class="wz-alt" id="wz-alt"><a href="{{ url_for('role_new', full=1) }}">Prefer one page with every field? Use the full form</a></p>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement; root.classList.add("js");
+  var PRESETS = {{ presets|tojson }};
+  var TPL = {{ email_template|tojson }};
+  var LETTER = {intro: {{ letter_intro|tojson }}, closing: {{ letter_closing|tojson }}};
+  var form = document.getElementById("wz-form");
+  var steps = [].slice.call(document.querySelectorAll(".wz-step"));
+  var cur = 0, filled = {}, PH = /\[[^\[\]\n]{1,80}\]/g;
+  var $ = function (id) { return document.getElementById(id); };
+  var val = function (id) { var el = $(id); return el ? el.value.trim() : ""; };
+
+  function grow(t) { t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function preset() { var r = form.querySelector('input[name="preset"]:checked'); return r && PRESETS.filter(function (p) { return p.id === r.value; })[0]; }
+
+  // Fill a box from the chosen field's example, unless the user already wrote something of their own there.
+  function fill(id, text) {
+    var el = $(id); if (!el) return;
+    if (!el.value.trim() || filled[id] === el.value) { el.value = text; filled[id] = text; grow(el); }
+  }
+  function applyPreset() {
+    var p = preset(); if (!p) return;
+    fill("role_title", p.role_title); fill("interest_area", p.interest_area); fill("credentials", p.credentials);
+    p.highlights.forEach(function (h, i) { fill("hl_" + (i + 1), h); }); syncHighlights(); showExtraHl();
+    fill("followup_expertise", p.followup_expertise);
+    fill("keywords", p.keywords); fill("letter_intro", LETTER.intro); fill("letter_closing", LETTER.closing);
+    p.bullets.forEach(function (b, i) { fill("bullet_title_" + (i + 1), b[0]); fill("bullet_text_" + (i + 1), b[1]); });
+  }
+
+  var hlBoxes = [].slice.call(form.querySelectorAll("[data-hl]"));
+  function syncHighlights() { $("highlights").value = hlBoxes.map(function (t) { return t.value.trim(); }).filter(Boolean).join("\n"); }
+  function showExtraHl() {
+    var shown = form.querySelectorAll(".wz-hl:not([data-extra]), .wz-hl.shown").length;
+    hlBoxes.forEach(function (t) { if (t.value.trim()) t.closest(".wz-hl").classList.add("shown"); });
+    $("wz-more-hl").hidden = form.querySelectorAll(".wz-hl[data-extra]:not(.shown)").length === 0;
+  }
+  function lines(id) { return $(id).value.split("\n").map(function (l) { return l.replace(/^[\s\-•]+/, "").trim(); }).filter(Boolean); }
+  function todos(scope) {
+    var found = [], seen = {};
+    scope.querySelectorAll("textarea").forEach(function (t) {
+      if (t.closest("[hidden]")) return;
+      var step = steps.indexOf(t.closest(".wz-step"));
+      (t.value.match(PH) || []).forEach(function (m) { if (!seen[m + step]) { seen[m + step] = 1; found.push({text: m, step: step}); } });
+    });
+    return found;
+  }
+  function showTodos(box, found, linked) {
+    if (!box) return;
+    box.innerHTML = found.length ? "<b>Still to change to your own details:</b><br>" + found.map(function (m) {
+      return linked ? '<a class="tag" href="#" data-go="' + m.step + '">' + esc(m.text) + " ›</a>" : '<span class="tag">' + esc(m.text) + "</span>";
+    }).join("") + (linked ? "<br>Tap one to go and change it. You can save once they're all gone." : "") : "";
+    box.classList.toggle("show", !!found.length);
+  }
+
+  function refresh() {
+    var s = steps[cur];
+    $("subject_area").value = val("role_title");
+    document.querySelectorAll("[data-reads]").forEach(function (el) {
+      var k = el.dataset.reads, v;
+      if (k === "subject") v = "“<b>" + esc(val("role_title") || "…") + "</b> Application - Your Name”";
+      else if (k === "interest_area") v = "“…my strong interest in <b>" + esc(val("interest_area") || "…") + "</b> opportunities…”";
+      else if (k === "credentials") v = "“My name is Your Name. I am <b>" + esc(val("credentials") || "…") + "</b>.”";
+      else v = "“…how my experience with <b>" + esc(val("followup_expertise") || "…") + "</b> can support your team's goals.”";
+      el.innerHTML = v;
+    });
+    var cnt = s.querySelector("[data-count]");
+    if (cnt) { var n = lines("highlights").length; cnt.textContent = n + (n === 1 ? " achievement" : " achievements") + (n < 2 ? ": add at least 2" : n > 5 ? ": keep it to 5 or fewer" : ". Good."); cnt.classList.toggle("bad", n < 2 || n > 5); }
+    showTodos(s.querySelector("[data-todo]"), todos(s));
+    var letterOn = form.querySelector('input[name="attach_letter"]:checked');
+    $("wz-letter").hidden = !(letterOn && letterOn.value === "on");
+    if (!$("wz-letter").hidden) $("wz-letter").querySelectorAll("textarea").forEach(grow);
+    if (cur === steps.length - 1) review();
+  }
+
+  // The email, built from the same template the server sends, with the user's answers highlighted.
+  function review() {
+    var letter = form.querySelector('input[name="attach_letter"]:checked');
+    var withLetter = !!(letter && letter.value === "on");
+    var link = function (step, text) { return '<a class="ans" href="#" data-go="' + step + '">' + esc(text) + "</a>"; };
+    var body = esc(withLetter ? TPL.with_letter : TPL.cv_only)
+      .replace("§credentials§", link(2, val("credentials")))
+      .replace("§interest_area§", link(1, val("interest_area")))
+      .replace("- §highlights§", lines("highlights").map(function (h) { return "- " + link(3, h); }).join("\n"));
+    $("wz-body").innerHTML = body;
+    $("wz-subject").innerHTML = esc(TPL.subject).replace("§subject_area§", link(1, val("role_title")));
+    $("wz-attached").textContent = withLetter ? "Your CV and cover letter" : "Your CV";
+    showTodos($("wz-review-todo"), todos(form), true);
+  }
+
+  function valid() {
+    var s = steps[cur], ok = true, err = s.querySelector("[data-error]");
+    if (cur === 0) ok = !!preset();
+    s.querySelectorAll("[data-required]").forEach(function (t) { if (!t.value.trim()) ok = false; });
+    if (s.querySelector("[data-hl]")) { syncHighlights(); if (lines("highlights").length < 2) ok = false; }
+    if (s.querySelector('input[name="attach_letter"]') && !form.querySelector('input[name="attach_letter"]:checked')) ok = false;
+    if (err) err.classList.toggle("show", !ok);
+    return ok;
+  }
+
+  function go(i) {
+    cur = Math.max(0, Math.min(steps.length - 1, i));
+    steps.forEach(function (s, j) { s.classList.toggle("on", j === cur); });
+    $("wz-fill").style.width = Math.round(((cur + 1) / steps.length) * 100) + "%";
+    $("wz-label").textContent = steps[cur].dataset.name;
+    $("wz-count").textContent = "Step " + (cur + 1) + " of " + steps.length;
+    $("wz-back").style.visibility = cur ? "visible" : "hidden";
+    $("wz-alt").hidden = cur !== 0;
+    $("wz-next").hidden = cur === steps.length - 1;
+    $("wz-save").hidden = cur !== steps.length - 1;
+    steps[cur].querySelectorAll("textarea").forEach(grow);
+    refresh();
+    window.scrollTo({top: 0, behavior: "smooth"});
+    var first = steps[cur].querySelector("textarea:not([hidden])");
+    if (first && cur && window.matchMedia("(min-width: 700px)").matches) first.focus({preventScroll: true});
+  }
+
+  $("wz-next").addEventListener("click", function () {
+    if (!valid()) return;
+    if (cur === 0) applyPreset();
+    go(cur + 1);
+  });
+  $("wz-back").addEventListener("click", function () { go(cur - 1); });
+  form.addEventListener("submit", function (e) {
+    var left = todos(form);
+    if (left.length) { e.preventDefault(); review(); $("wz-review-todo").scrollIntoView({behavior: "smooth", block: "center"}); }
+  });
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-go]"); if (!a) return;
+    e.preventDefault(); go(+a.dataset.go);
+  });
+  form.querySelectorAll("textarea").forEach(function (t) {
+    if (t.hasAttribute("data-oneline")) t.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+    t.addEventListener("input", function () {
+      if (t.hasAttribute("data-oneline") && /\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, " ");
+      if (t.hasAttribute("data-hl")) syncHighlights();
+      grow(t); refresh();
+    });
+  });
+  form.querySelectorAll('input[type="radio"]').forEach(function (r) { r.addEventListener("change", function () {
+    refresh(); var err = steps[cur].querySelector("[data-error]"); if (err) err.classList.remove("show");
+  }); });
+  $("wz-more-hl").addEventListener("click", function () {
+    var next = form.querySelector(".wz-hl[data-extra]:not(.shown)");
+    if (next) { next.classList.add("shown"); var t = next.querySelector("textarea"); grow(t); t.focus(); }
+    showExtraHl();
+  });
+  showExtraHl();
+  window.addEventListener("resize", function () { steps[cur].querySelectorAll("textarea").forEach(grow); });
+
+  // Coming back after a save the server refused: everything is filled in, so open the review.
+  go({{ 'steps.length - 1' if returning else '0' }});
+})();
+</script>
+<noscript><style>.wz-nav #wz-next, .wz-nav #wz-back { display: none; } .wz-nav #wz-save { display: block !important; }</style></noscript>
+{% endblock %}

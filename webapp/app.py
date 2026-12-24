@@ -16,6 +16,7 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 import state_repo
 import db
+from role_presets import ROLE_PRESETS, LETTER_INTRO, LETTER_CLOSING
 
 
 def _load_dotenv(path=".env"):
@@ -1620,7 +1621,10 @@ def role_from_form(form, existing=None):
     # profile's headline).
     role["headline"] = _clean(form.get("headline"), "Letterhead title", required=False)
 
-    highlights = [h.strip().lstrip("-• ").strip() for h in form.get("highlights", "").splitlines()]
+    # The step-by-step setup has one box per achievement (highlight_1..5); its
+    # script also joins them into "highlights", which wins when present.
+    raw = form.get("highlights") or "\n".join(form.get(f"highlight_{i}", "") for i in range(1, 6))
+    highlights = [h.strip().lstrip("-• ").strip() for h in raw.splitlines()]
     highlights = [h for h in highlights if h]
     if not 2 <= len(highlights) <= 5:
         raise ValueError("Email highlights: write 2 to 5, one per line.")
@@ -1674,7 +1678,32 @@ def role_from_form(form, existing=None):
         flash("Your unfinished cover letter wasn't saved. This role sends your CV only.", "info")
     else:
         role["letter"] = {"intro": intro, "lead_in": lead_in, "bullets": bullets, "closing": closing}
+    reject_placeholders(role)
     return role
+
+
+PLACEHOLDER_RE = re.compile(r"\[[^\[\]\n]{1,80}\]")
+
+
+def reject_placeholders(role):
+    """
+    The setup's example answers mark what only the user knows as [like this].
+    Refuse to save while any is left, so an example can never reach an employer.
+    """
+    texts = [role.get(f, "") for f, _, _ in ROLE_TEXT_FIELDS] + list(role.get("highlights", []))
+    letter = role.get("letter") or {}
+    texts += [letter.get("intro", ""), letter.get("lead_in", ""), letter.get("closing", "")]
+    texts += [b.get(k, "") for b in letter.get("bullets", []) for k in ("title", "text")]
+    left = sorted({m for t in texts for m in PLACEHOLDER_RE.findall(t or "")})
+    if left:
+        raise ValueError("Replace the example parts in square brackets with your own details before saving: "
+                         + ", ".join(left[:6]) + ("…" if len(left) > 6 else "") + ".")
+
+
+def slug_for_role(title):
+    """A role's short name, made from its title for the step-by-step setup: 'Registered Nurse' -> 'registered-nurse'."""
+    s = re.sub(r"[^a-z0-9]+", "-", (title or "").lower()).strip("-")[:28].strip("-")
+    return s if TRACK_KEY_RE.match(s) else "role"
 
 
 def role_preview(role, company="Acme Ltd"):
@@ -1781,30 +1810,69 @@ def roles():
 def role_new():
     _, nav = load_data()
     form = request.form if request.method == "POST" else {}
+    # New roles are set up one question at a time with example answers
+    # (role_wizard.html); ?full=1 keeps the single-page form.
+    wizard = form.get("wizard") == "1" if request.method == "POST" else request.args.get("full") != "1"
     if request.method == "POST":
         try:
             key = form.get("key", "").strip().lower()
+            if wizard and not key:
+                key = slug_for_role(form.get("role_title"))
             if not TRACK_KEY_RE.match(key):
                 raise ValueError("Short name: lowercase letters, digits, - or _ (e.g. fullstack, platform).")
             role = role_from_form(form)
-            # A new role starts switched off: nothing goes out under it until it
-            # has a CV and you've turned it on from its page.
-            role.update({"active": False, "cv_path": f"cv_{key}.pdf"})
+            saved_as = [key]
 
             def add(tracks):
-                if key in tracks:
-                    raise ValueError(f"There's already a role called '{key}'.")
-                tracks[key] = role
+                k = key
+                if k in tracks:
+                    if not wizard:
+                        raise ValueError(f"There's already a role called '{k}'.")
+                    # The setup picks the name, so it finds a free one rather than failing.
+                    n = 2
+                    while f"{key}-{n}" in tracks:
+                        n += 1
+                    k = f"{key}-{n}"
+                # A new role starts switched off: nothing goes out under it until it
+                # has a CV and you've turned it on from its page.
+                role.update({"active": False, "cv_path": f"cv_{k}.pdf"})
+                tracks[k] = role
+                saved_as[0] = k
             state_repo.mutate_tracks(add, f"Add role '{key}' via dashboard")
+            key = saved_as[0]
         except ValueError as e:
             flash(str(e), "error")
         else:
-            flash(f"Role '{key}' added, switched off. Upload its CV, check the preview, then turn it on.", "success")
+            if wizard:
+                flash("Your role is saved. Last step: upload your CV below, check the email, then switch it on.",
+                      "success")
+            else:
+                flash(f"Role '{key}' added, switched off. Upload its CV, check the preview, then turn it on.",
+                      "success")
             return redirect(url_for("role_detail", key=key))
+    if wizard:
+        return render_template("role_wizard.html", active="roles", nav=nav, form=form, presets=ROLE_PRESETS,
+                               letter_intro=LETTER_INTRO, letter_closing=LETTER_CLOSING,
+                               email_template=wizard_email_template(), returning=request.method == "POST")
     return render_template(
         "role_form.html", active="roles", nav=nav, form=form, role=None, key=None,
         text_fields=ROLE_TEXT_FIELDS, field_help=ROLE_FIELD_HELP, n_bullets=LETTER_BULLETS,
     )
+
+
+def wizard_email_template():
+    """
+    The cold email with each answer as a §field§ token, built by role_preview()
+    itself so the setup's live preview can never drift from what's sent.
+    """
+    tokens = {f: f"\u00a7{f}\u00a7" for f in ("subject_area", "credentials", "interest_area", "role_title")}
+    out = {}
+    for attach in (False, True):
+        p = role_preview({**tokens, "highlights": ["\u00a7highlights\u00a7"], "attach_letter": attach})
+        out["with_letter" if attach else "cv_only"] = p["body"]
+    out["subject"] = p["subject"]
+    out["company"] = p["company"]
+    return out
 
 
 @app.route("/roles/<key>", methods=["GET", "POST"])
