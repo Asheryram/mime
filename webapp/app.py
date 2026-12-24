@@ -1567,11 +1567,55 @@ def _clean(value, label, required=True):
     return v
 
 
+# Plain-language help for the role form, for people who aren't in tech: the
+# question each field answers, what to write, an example, and the sentence it
+# ends up in (___ = their answer), shown live under the box as they type.
+ROLE_FIELD_HELP = {
+    "key": {
+        "question": "Give this role a short nickname",
+        "what": "Only you see it. It links this role to your searches. Use lowercase letters, numbers or dashes, no spaces. You can't change it later.",
+        "example": "nutrition",
+    },
+    "role_title": {
+        "question": "What job are you applying for?",
+        "what": "The job title, the way an employer would write it in a job advert.",
+        "example": "Nutritionist, Accountant or Frontend Engineer",
+        "sentence": "…for the ___ position at Example Company.",
+    },
+    "subject_area": {
+        "question": "What should your email subject say?",
+        "what": "A short name for your job or field. The word Application and your name are added after it.",
+        "example": "Nutritionist or Frontend Engineering",
+        "sentence": "Subject: ___ Application - Your Name",
+    },
+    "interest_area": {
+        "question": "Which field are you interested in?",
+        "what": "Your field in lowercase, as it would sit in the middle of a sentence.",
+        "example": "nutrition and dietetics, or frontend engineering",
+        "sentence": "I am writing to express my strong interest in ___ opportunities.",
+    },
+    "credentials": {
+        "question": "Describe yourself in one sentence",
+        "what": "Your qualification, where you studied, and what you're experienced in. Start with “a” or “an”.",
+        "example": "a registered nutritionist with a BSc in Nutrition and Dietetics, experienced in patient assessment and meal planning",
+        "sentence": "My name is Your Name. I am ___.",
+    },
+    "followup_expertise": {
+        "question": "What strengths should your follow-up email mention?",
+        "what": "If a company doesn't reply, one polite follow-up is sent. Name 2 or 3 of your strengths, separated by commas.",
+        "example": "nutrition assessment, meal planning and nutrition education",
+        "sentence": "…how my experience with ___ can support your team's goals.",
+    },
+}
+
+
 def role_from_form(form, existing=None):
     """Build a track dict from the role form. Raises ValueError with a user-facing message."""
     role = dict(existing or {})
     for field, label, _ in ROLE_TEXT_FIELDS:
-        role[field] = _clean(form.get(field), label)
+        # These boxes wrap and grow so the whole answer shows, but each is one
+        # sentence part: a stray line break would split the email's sentence.
+        role[field] = _clean(" ".join((form.get(field) or "").split()), label)
     # Only printed on the cover letter, so optional (falls back to your
     # profile's headline).
     role["headline"] = _clean(form.get("headline"), "Letterhead title", required=False)
@@ -1669,6 +1713,40 @@ def role_preview(role, company="Acme Ltd"):
             "attach_letter": bool(role.get("attach_letter"))}
 
 
+def mark_answers(text, answers):
+    """
+    Split preview text into (chunk, field) pieces so the page can highlight the
+    parts that came from the role form and link each to its box. `answers` is
+    [(field, value)]: each value is found once, in order, after the last match.
+    Anything not found stays plain, so the preview text is never changed.
+    """
+    parts, pos = [], 0
+    for field, value in answers:
+        value = (value or "").strip()
+        if not value:
+            continue
+        at = text.find(value, pos)
+        if at < 0:
+            continue
+        if at > pos:
+            parts.append((text[pos:at], None))
+        parts.append((value, field))
+        pos = at + len(value)
+    if pos < len(text):
+        parts.append((text[pos:], None))
+    return parts
+
+
+def role_preview_marked(role):
+    """role_preview, with the email's subject and body split into highlighted parts."""
+    p = role_preview(role)
+    p["subject_parts"] = mark_answers(p["subject"], [("subject_area", role.get("subject_area"))])
+    p["body_parts"] = mark_answers(p["body"], [("credentials", role.get("credentials")),
+                                              ("interest_area", role.get("interest_area"))]
+                                   + [("highlights", h) for h in role.get("highlights", [])])
+    return p
+
+
 def _load_role(key):
     tracks, saved = current_tracks()
     return tracks.get(key), tracks, saved
@@ -1725,7 +1803,7 @@ def role_new():
             return redirect(url_for("role_detail", key=key))
     return render_template(
         "role_form.html", active="roles", nav=nav, form=form, role=None, key=None,
-        text_fields=ROLE_TEXT_FIELDS, n_bullets=LETTER_BULLETS,
+        text_fields=ROLE_TEXT_FIELDS, field_help=ROLE_FIELD_HELP, n_bullets=LETTER_BULLETS,
     )
 
 
@@ -1750,7 +1828,7 @@ def role_detail(key):
             # Re-render with what was typed rather than losing it.
             return render_template(
                 "role_form.html", active="roles", nav=nav, form=request.form, role=role, key=key,
-                text_fields=ROLE_TEXT_FIELDS, n_bullets=LETTER_BULLETS,
+                text_fields=ROLE_TEXT_FIELDS, field_help=ROLE_FIELD_HELP, n_bullets=LETTER_BULLETS,
             )
         flash("Role saved. The next send uses it.", "success")
         return redirect(url_for("role_detail", key=key))
@@ -1769,9 +1847,9 @@ def role_detail(key):
         form[f"bullet_title_{i}"], form[f"bullet_text_{i}"] = b["title"], b["text"]
     return render_template(
         "role_form.html", active="roles", nav=nav, form=form, role=role, key=key,
-        text_fields=ROLE_TEXT_FIELDS, n_bullets=LETTER_BULLETS,
+        text_fields=ROLE_TEXT_FIELDS, field_help=ROLE_FIELD_HELP, n_bullets=LETTER_BULLETS,
         has_cv=size is not None, cv_kb=max(0.1, round(size / 1024, 1)) if size is not None else None,
-        preview=role_preview(role),
+        preview=role_preview_marked(role),
         other_roles=[k for k in current_tracks()[0] if k != key],
         builtin_differs=builtin_pitch_differs(key, role),
         queued=sum(1 for c in companies if c["bucket"] == "upcoming" and (c["track"] or "devops") == key),
