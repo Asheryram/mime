@@ -173,6 +173,60 @@ class DashboardIsolationTests(unittest.TestCase):
         self.assertNotEqual(ama, kofi)
         self.assertNotIn("ama only search", self.c.get("/settings").data.decode())
 
+    # --- the owner managing a member's workspace --------------------------------------
+
+    def manage(self, email=FRIEND):
+        self.c.get("/logout")
+        self.login(OWNER, "owner-pw")
+        return self.c.post("/people", data={"action": "manage", "email": email})
+
+    def test_owner_can_fill_in_a_members_workspace(self):
+        tenant = self.friend()
+        r = self.manage()
+        self.assertEqual(r.status_code, 302)
+        page = self.c.get("/").data.decode()
+        self.assertIn(f"managing {FRIEND}", page)
+        self.assertNotIn("Owner Secret Co", self.c.get("/companies").data.decode())
+        before = {k: v for k, v in self.fake.files.items() if not k.startswith("tenants/")}
+        self.c.post("/profile", data={"full_name": "Ama Mensah", "email": FRIEND})
+        self.c.post("/settings/queries", data={"queries": "clinics in Takoradi | 10"})
+        after = {k: v for k, v in self.fake.files.items() if not k.startswith("tenants/")}
+        self.assertEqual(before, after, "managing must not touch the owner's files")
+        prof = json.loads(self.fake.files[f"tenants/{tenant}/profile.json"])
+        self.assertEqual(prof["full_name"], "Ama Mensah")
+        self.assertIn(b"clinics in Takoradi", self.fake.files[f"tenants/{tenant}/search_queries.txt"])
+
+    def test_run_now_while_managing_runs_only_that_member(self):
+        tenant = self.friend()
+        self.manage()
+        self.c.post("/settings/run/scrape")
+        self.assertEqual(self.dispatched[-1][1].get("tenant"), tenant)
+
+    def test_exit_returns_the_owner_to_their_own_workspace(self):
+        self.friend()
+        self.manage()
+        self.assertEqual(self.c.get("/people").status_code, 200, "People stays reachable while managing")
+        self.c.post("/manage/stop")
+        self.assertIn("Owner Secret Co", self.c.get("/companies").data.decode())
+        self.assertNotIn("re managing", self.c.get("/").data.decode())
+
+    def test_members_cannot_manage_anyone(self):
+        self.friend(FRIEND)
+        self.c.get("/logout")
+        self.friend(OTHER)
+        self.c.post("/people", data={"action": "manage", "email": FRIEND})
+        self.c.post("/settings/queries", data={"queries": "kofi search | 10"})
+        ama = self.fdb.members[FRIEND]["tenant"]
+        self.assertNotIn(f"tenants/{ama}/search_queries.txt", self.fake.files)
+
+    def test_managing_ends_when_the_member_is_removed(self):
+        self.friend()
+        self.manage()
+        self.c.post("/people", data={"action": "remove", "email": FRIEND})
+        r = self.c.get("/companies")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("Owner Secret Co", self.c.get("/companies").data.decode())
+
     def test_owner_still_sees_own_data_after_a_member_request(self):
         self.friend()
         self.c.get("/companies")

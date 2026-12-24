@@ -30,6 +30,9 @@
         <td class="row-actions">
           {% if i.tenant %}
           <form method="post" class="inline">
+            <input type="hidden" name="action" value="manage"><input type="hidden" name="email" value="{{ i.email }}">
+            <button type="submit" class="sm" title="Open their workspace to fill in their profile, keys, roles, CV and searches for them">Manage workspace</button></form>
+          <form method="post" class="inline">
             <input type="hidden" name="action" value="{{ 'resume' if i.paused else 'pause' }}"><input type="hidden" name="email" value="{{ i.email }}">
             <button type="submit" class="sm {{ '' if i.paused else 'ghost' }}">{{ 'Resume pipeline' if i.paused else 'Pause pipeline' }}</button></form>
           <form method="post" class="inline" onsubmit="return confirm('Revoke sign-in for {{ i.email }}? They are locked out and their pipeline is paused. Their data is kept: invite them again to restore everything. To only stop their pipeline, use Pause instead.');">

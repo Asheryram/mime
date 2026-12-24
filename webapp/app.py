@@ -103,8 +103,11 @@ def bind_user():
     """
     state_repo.set_tenant("")
     g.member = None
-    if not session.get("authed") or session.get("role", "owner") == "owner":
+    g.managing = None
+    if not session.get("authed"):
         return None
+    if session.get("role", "owner") == "owner":
+        return bind_managed_workspace()
     member = db.get_member(session.get("email", ""))
     if not member or member["tenant"] != session.get("tenant"):
         session.clear()
@@ -112,6 +115,32 @@ def bind_user():
         return redirect(url_for("login"))
     state_repo.set_tenant(member["tenant"])
     g.member = member
+    return None
+
+
+# Pages that always show the owner's own context, even while managing someone
+# else's workspace: People (where managing starts and stops) and signing out.
+OWNER_CONTEXT_ENDPOINTS = {"people", "stop_managing", "logout", "login", "static"}
+
+
+def bind_managed_workspace():
+    """
+    The owner can open an invited user's workspace from People to fill it in for
+    them ("Manage workspace"). While that's on, every page reads and writes that
+    user's files, exactly as if they were signed in, until the owner exits.
+    Checked on every request, so a revoked user can't stay open.
+    """
+    managing = session.get("managing")
+    if not managing or request.endpoint in OWNER_CONTEXT_ENDPOINTS:
+        return None
+    member = db.get_member(managing.get("email", ""))
+    if not member or member["tenant"] != managing.get("tenant"):
+        session.pop("managing", None)
+        flash("That user's access has ended, so you're back in your own workspace.", "error")
+        return redirect(url_for("people"))
+    state_repo.set_tenant(member["tenant"])
+    g.member = member
+    g.managing = member
     return None
 
 
@@ -456,6 +485,7 @@ def shell_context():
         "is_member": bool(getattr(g, "member", None)),
         "member_paused": member_paused(),
         "is_owner_user": is_owner(),
+        "managing": getattr(g, "managing", None),
         "palette": getattr(g, "palette", []),
         "shell_next_send": next_send_run(now),
         "shell_next_scrape": next_scrape_run(now),
@@ -2223,6 +2253,15 @@ def people():
                     app.logger.warning("Invite email to %s failed: %r", email, e)
                     flash(f"Invited {email}, but the invite email couldn't be sent ({reason}). "
                           f"Send them this link: {link}", "success")
+        elif action == "manage":
+            member = db.get_member(email)
+            if not member:
+                flash(f"{email} hasn't signed up yet, so there's no workspace to manage.", "error")
+            else:
+                session["managing"] = {"email": member["email"], "tenant": member["tenant"]}
+                flash(f"You're now managing {member['email']}'s workspace. Everything you save goes to "
+                      f"their account. Use Exit at the top when you're done.", "success")
+                return redirect(url_for("overview"))
         elif action in ("pause", "resume"):
             member = db.get_member(email)
             if not member:
@@ -2256,6 +2295,16 @@ def people():
                 state_repo.set_tenant("")
     return render_template("people.html", active="people", nav=nav, invites=invites,
                            keys_ready=secretbox.available())
+
+
+@app.route("/manage/stop", methods=["POST"])
+@login_required
+@owner_required
+def stop_managing():
+    managing = session.pop("managing", None)
+    if managing:
+        flash(f"Back in your own workspace. Your changes to {managing.get('email')}'s are saved.", "success")
+    return redirect(url_for("people"))
 
 
 if __name__ == "__main__":
